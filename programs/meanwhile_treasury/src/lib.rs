@@ -64,15 +64,8 @@ pub mod meanwhile_treasury {
     /// and $CASHBACK vaults (associated token accounts whose authority is the
     /// treasury PDA). `swap_program` pins the only AMM the buyback may CPI into
     /// (the pump.fun / PumpSwap program on mainnet).
-    pub fn initialize(
-        ctx: Context<Initialize>,
-        buyback_bps: u16,
-        swap_program: Pubkey,
-    ) -> Result<()> {
-        require!(
-            (buyback_bps as u64) <= BPS_DENOMINATOR,
-            TreasuryError::InvalidBps
-        );
+    pub fn initialize(ctx: Context<Initialize>, buyback_bps: u16, swap_program: Pubkey) -> Result<()> {
+        require!((buyback_bps as u64) <= BPS_DENOMINATOR, TreasuryError::InvalidBps);
 
         let treasury = &mut ctx.accounts.treasury;
         treasury.authority = ctx.accounts.authority.key();
@@ -173,16 +166,10 @@ pub mod meanwhile_treasury {
         max_tranche_base_units: u64,
         crank_cooldown_slots: u64,
     ) -> Result<()> {
-        require!(
-            (max_slippage_bps as u64) < BPS_DENOMINATOR,
-            TreasuryError::InvalidBps
-        );
+        require!((max_slippage_bps as u64) < BPS_DENOMINATOR, TreasuryError::InvalidBps);
         require!(max_quote_age_slots > 0, TreasuryError::ZeroAmount);
         require!(max_tranche_base_units > 0, TreasuryError::ZeroAmount);
-        require!(
-            revenue_feed_id != [0u8; 32],
-            TreasuryError::OracleNotConfigured
-        );
+        require!(revenue_feed_id != [0u8; 32], TreasuryError::OracleNotConfigured);
 
         let config = &mut ctx.accounts.oracle_config;
         config.switchboard_queue = switchboard_queue;
@@ -224,11 +211,7 @@ pub mod meanwhile_treasury {
     ///    so a hostile cranker cannot dump the budget into a manipulated price;
     /// 4. swaps, burns atomically, and writes a `BuybackRecord` carrying the
     ///    attested total for the transparency page to join against campaigns.
-    pub fn crank_buyback(
-        ctx: Context<CrankBuyback>,
-        base_amount_out: u64,
-        max_quote_amount_in: u64,
-    ) -> Result<()> {
+    pub fn crank_buyback(ctx: Context<CrankBuyback>, base_amount_out: u64, max_quote_amount_in: u64) -> Result<()> {
         require!(base_amount_out > 0, TreasuryError::ZeroAmount);
         require!(max_quote_amount_in > 0, TreasuryError::ZeroAmount);
 
@@ -240,10 +223,7 @@ pub mod meanwhile_treasury {
             let config = &ctx.accounts.oracle_config;
             if config.last_crank_slot > 0 {
                 require!(
-                    clock.slot
-                        >= config
-                            .last_crank_slot
-                            .saturating_add(config.crank_cooldown_slots),
+                    clock.slot >= config.last_crank_slot.saturating_add(config.crank_cooldown_slots),
                     TreasuryError::CrankCooldownActive
                 );
             }
@@ -278,23 +258,15 @@ pub mod meanwhile_treasury {
                 .ok_or(TreasuryError::OracleFeedMismatch)?;
             let raw = feed.feed_value();
             require!(raw >= 0, TreasuryError::InvalidOracleValue);
-            require!(
-                raw % SWITCHBOARD_QUOTE_SCALE == 0,
-                TreasuryError::InvalidOracleValue
-            );
+            require!(raw % SWITCHBOARD_QUOTE_SCALE == 0, TreasuryError::InvalidOracleValue);
             u64::try_from(raw / SWITCHBOARD_QUOTE_SCALE).map_err(|_| TreasuryError::MathOverflow)?
         };
 
         // 2. Lifetime cap from the attestation. total_spent is shared with the
         // authority path, so the two paths can never double-spend the budget.
-        let cap_base_units =
-            budget_base_units_from_cents(attested_cents, ctx.accounts.treasury.buyback_bps)?
-                as u128;
+        let cap_base_units = budget_base_units_from_cents(attested_cents, ctx.accounts.treasury.buyback_bps)? as u128;
         let available = cap_base_units.saturating_sub(ctx.accounts.treasury.total_spent_base_units);
-        require!(
-            (max_quote_amount_in as u128) <= available,
-            TreasuryError::BudgetExceeded
-        );
+        require!((max_quote_amount_in as u128) <= available, TreasuryError::BudgetExceeded);
         require!(
             ctx.accounts.usdc_vault.amount >= max_quote_amount_in,
             TreasuryError::InsufficientVaultBalance
@@ -309,10 +281,7 @@ pub mod meanwhile_treasury {
             let config = &ctx.accounts.oracle_config;
             let base_reserve = ctx.accounts.pool_base_token_account.amount as u128;
             let quote_reserve = ctx.accounts.pool_quote_token_account.amount as u128;
-            require!(
-                base_reserve > 0 && quote_reserve > 0,
-                TreasuryError::PriceFloorNotMet
-            );
+            require!(base_reserve > 0 && quote_reserve > 0, TreasuryError::PriceFloorNotMet);
             let quote_net = (max_quote_amount_in as u128)
                 .checked_mul(BPS_DENOMINATOR as u128 - POOL_FEE_CEILING_BPS)
                 .ok_or(TreasuryError::MathOverflow)?
@@ -320,17 +289,12 @@ pub mod meanwhile_treasury {
             let expected_out = base_reserve
                 .checked_mul(quote_net)
                 .ok_or(TreasuryError::MathOverflow)?
-                / quote_reserve
-                    .checked_add(quote_net)
-                    .ok_or(TreasuryError::MathOverflow)?;
+                / quote_reserve.checked_add(quote_net).ok_or(TreasuryError::MathOverflow)?;
             let floor = expected_out
                 .checked_mul(BPS_DENOMINATOR as u128 - config.max_slippage_bps as u128)
                 .ok_or(TreasuryError::MathOverflow)?
                 / BPS_DENOMINATOR as u128;
-            require!(
-                (base_amount_out as u128) >= floor,
-                TreasuryError::PriceFloorNotMet
-            );
+            require!((base_amount_out as u128) >= floor, TreasuryError::PriceFloorNotMet);
         }
 
         // Pin the CPI target to the configured AMM program (PumpSwap on mainnet).
@@ -353,10 +317,7 @@ pub mod meanwhile_treasury {
                 pool_base_token_account: ctx.accounts.pool_base_token_account.to_account_info(),
                 pool_quote_token_account: ctx.accounts.pool_quote_token_account.to_account_info(),
                 protocol_fee_recipient: ctx.accounts.protocol_fee_recipient.to_account_info(),
-                protocol_fee_recipient_token_account: ctx
-                    .accounts
-                    .protocol_fee_recipient_token_account
-                    .to_account_info(),
+                protocol_fee_recipient_token_account: ctx.accounts.protocol_fee_recipient_token_account.to_account_info(),
                 base_token_program: ctx.accounts.base_token_program.to_account_info(),
                 quote_token_program: ctx.accounts.quote_token_program.to_account_info(),
                 system_program: ctx.accounts.system_program.to_account_info(),
@@ -364,20 +325,14 @@ pub mod meanwhile_treasury {
                 event_authority: ctx.accounts.event_authority.to_account_info(),
                 program: ctx.accounts.swap_program.to_account_info(),
                 coin_creator_vault_ata: ctx.accounts.coin_creator_vault_ata.to_account_info(),
-                coin_creator_vault_authority: ctx
-                    .accounts
-                    .coin_creator_vault_authority
-                    .to_account_info(),
+                coin_creator_vault_authority: ctx.accounts.coin_creator_vault_authority.to_account_info(),
                 global_volume_accumulator: ctx.accounts.global_volume_accumulator.to_account_info(),
                 user_volume_accumulator: ctx.accounts.user_volume_accumulator.to_account_info(),
                 fee_config: ctx.accounts.fee_config.to_account_info(),
                 fee_program: ctx.accounts.fee_program.to_account_info(),
                 pool_v2: ctx.accounts.pool_v2.to_account_info(),
                 buyback_fee_recipient: ctx.accounts.buyback_fee_recipient.to_account_info(),
-                buyback_fee_recipient_token_account: ctx
-                    .accounts
-                    .buyback_fee_recipient_token_account
-                    .to_account_info(),
+                buyback_fee_recipient_token_account: ctx.accounts.buyback_fee_recipient_token_account.to_account_info(),
             },
             &mut ctx.accounts.usdc_vault,
             &mut ctx.accounts.cashback_vault,
@@ -476,14 +431,8 @@ fn swap_and_burn<'info>(
         .checked_sub(cashback_before)
         .ok_or(TreasuryError::NothingReceived)?;
 
-    require!(
-        usdc_spent <= max_quote_amount_in,
-        TreasuryError::SpentTooMuch
-    );
-    require!(
-        cashback_received >= base_amount_out,
-        TreasuryError::SlippageExceeded
-    );
+    require!(usdc_spent <= max_quote_amount_in, TreasuryError::SpentTooMuch);
+    require!(cashback_received >= base_amount_out, TreasuryError::SlippageExceeded);
     require!(cashback_received > 0, TreasuryError::NothingReceived);
 
     burn_cashback_tokens(
@@ -517,10 +466,7 @@ impl Treasury {
             .total_cashback_burned
             .checked_add(outcome.cashback_burned as u128)
             .ok_or(TreasuryError::MathOverflow)?;
-        self.buyback_count = self
-            .buyback_count
-            .checked_add(1)
-            .ok_or(TreasuryError::MathOverflow)?;
+        self.buyback_count = self.buyback_count.checked_add(1).ok_or(TreasuryError::MathOverflow)?;
         Ok(())
     }
 }
@@ -600,12 +546,7 @@ mod pumpswap {
     /// Buys `base_amount_out` of the base token (e.g. $CASHBACK) for at most
     /// `max_quote_amount_in` of the quote token (USDC), signing as `user` (the
     /// treasury PDA) via `signer_seeds`.
-    pub fn buy(
-        accounts: BuyAccounts,
-        base_amount_out: u64,
-        max_quote_amount_in: u64,
-        signer_seeds: &[&[&[u8]]],
-    ) -> Result<()> {
+    pub fn buy(accounts: BuyAccounts, base_amount_out: u64, max_quote_amount_in: u64, signer_seeds: &[&[&[u8]]]) -> Result<()> {
         let mut data = Vec::with_capacity(25);
         data.extend_from_slice(&BUY_DISCRIMINATOR);
         data.extend_from_slice(&base_amount_out.to_le_bytes());
@@ -650,14 +591,8 @@ mod pumpswap {
         // pool-v2 PDA (readonly), buyback fee recipient (readonly), its token
         // account (writable).
         metas.push(AccountMeta::new_readonly(*accounts.pool_v2.key, false));
-        metas.push(AccountMeta::new_readonly(
-            *accounts.buyback_fee_recipient.key,
-            false,
-        ));
-        metas.push(AccountMeta::new(
-            *accounts.buyback_fee_recipient_token_account.key,
-            false,
-        ));
+        metas.push(AccountMeta::new_readonly(*accounts.buyback_fee_recipient.key, false));
+        metas.push(AccountMeta::new(*accounts.buyback_fee_recipient_token_account.key, false));
 
         let ix = Instruction {
             program_id: *accounts.program.key,
