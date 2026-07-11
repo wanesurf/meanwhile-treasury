@@ -1,0 +1,11 @@
+target/
+node_modules/
+.anchor/
+test-ledger/
+bun.lock
+
+# never commit keypairs
+keys/
+*.keypair.json
+*-keypair.json
+.env*

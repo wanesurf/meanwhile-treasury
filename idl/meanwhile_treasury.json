@@ -1,0 +1,1263 @@
+{
+  "address": "GZoRrzqnSor9tQMB1VsZa2hyFPVnzBGvWtSCLQqqvuBN",
+  "metadata": {
+    "name": "meanwhile_treasury",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Meanwhile proof-of-attention + $CASHBACK buyback treasury"
+  },
+  "instructions": [
+    {
+      "name": "burn_cashback",
+      "docs": [
+        "Authority-only manual burn of any $CASHBACK held in the vault (e.g. a",
+        "residual balance acquired outside a buyback). Burns are irreversible."
+      ],
+      "discriminator": [
+        219,
+        37,
+        77,
+        167,
+        137,
+        236,
+        121,
+        228
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "treasury"
+          ]
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "cashback_vault",
+          "writable": true
+        },
+        {
+          "name": "cashback_mint",
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "configure_oracle",
+      "docs": [
+        "Authority-only. Pins everything the permissionless crank trusts: the",
+        "Switchboard queue, the revenue feed id (hash of the stored job",
+        "definition — URL + JSON path — so the attested value's provenance is",
+        "verifiable), the canonical PumpSwap pool the price floor is computed",
+        "from, and the crank's rate limits. Creates the config PDA on first call,",
+        "updates it afterwards."
+      ],
+      "discriminator": [
+        245,
+        58,
+        202,
+        16,
+        204,
+        36,
+        82,
+        199
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "treasury"
+          ]
+        },
+        {
+          "name": "treasury",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "oracle_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  114,
+                  97,
+                  99,
+                  108,
+                  101,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "switchboard_queue",
+          "type": "pubkey"
+        },
+        {
+          "name": "revenue_feed_id",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "pool",
+          "type": "pubkey"
+        },
+        {
+          "name": "max_quote_age_slots",
+          "type": "u64"
+        },
+        {
+          "name": "max_slippage_bps",
+          "type": "u16"
+        },
+        {
+          "name": "max_tranche_base_units",
+          "type": "u64"
+        },
+        {
+          "name": "crank_cooldown_slots",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "crank_buyback",
+      "docs": [
+        "Permissionless buy-and-burn, authorized by a Switchboard-attested revenue",
+        "figure instead of the treasury authority. Anyone may submit this in the",
+        "same transaction as the Switchboard Ed25519 quote instruction; the program",
+        "then:",
+        "",
+        "1. verifies the quote against the pinned queue and feed id with a",
+        "max-age bound (\"signed by Switchboard\" — the standard QuoteVerifier",
+        "machinery, nothing hand-rolled);",
+        "2. converts the attested cumulative revenue (integer USD cents, monotonic",
+        "because completed campaigns only) into the lifetime spend cap",
+        "`attested_cents * buyback_bps` USDC base units, and requires this",
+        "swap's ceiling to fit inside `cap - total_spent` — so a stale or",
+        "replayed quote can only under-authorize;",
+        "3. rate-limits the public crank (per-crank tranche cap + slot cooldown)",
+        "and enforces a price floor derived from the pinned pool's reserves,",
+        "so a hostile cranker cannot dump the budget into a manipulated price;",
+        "4. swaps, burns atomically, and writes a `BuybackRecord` carrying the",
+        "attested total for the transparency page to join against campaigns."
+      ],
+      "discriminator": [
+        37,
+        215,
+        1,
+        139,
+        147,
+        5,
+        99,
+        198
+      ],
+      "accounts": [
+        {
+          "name": "cranker",
+          "docs": [
+            "Anyone. Pays rent for the BuybackRecord; everything else is enforced by",
+            "the oracle quote, the pinned config, and the price floor."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "oracle_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  114,
+                  97,
+                  99,
+                  108,
+                  101,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "queue",
+          "docs": [
+            "oracle config and handed to the QuoteVerifier."
+          ]
+        },
+        {
+          "name": "slothashes",
+          "address": "SysvarS1otHashes111111111111111111111111111"
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "usdc_vault",
+          "writable": true
+        },
+        {
+          "name": "cashback_vault",
+          "writable": true
+        },
+        {
+          "name": "buyback",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  121,
+                  98,
+                  97,
+                  99,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "treasury.buyback_count",
+                "account": "Treasury"
+              }
+            ]
+          }
+        },
+        {
+          "name": "base_mint",
+          "writable": true
+        },
+        {
+          "name": "quote_mint"
+        },
+        {
+          "name": "pool",
+          "writable": true
+        },
+        {
+          "name": "global_config"
+        },
+        {
+          "name": "pool_base_token_account",
+          "writable": true
+        },
+        {
+          "name": "pool_quote_token_account",
+          "writable": true
+        },
+        {
+          "name": "protocol_fee_recipient"
+        },
+        {
+          "name": "protocol_fee_recipient_token_account",
+          "writable": true
+        },
+        {
+          "name": "base_token_program"
+        },
+        {
+          "name": "quote_token_program"
+        },
+        {
+          "name": "associated_token_program"
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "coin_creator_vault_ata",
+          "writable": true
+        },
+        {
+          "name": "coin_creator_vault_authority"
+        },
+        {
+          "name": "global_volume_accumulator"
+        },
+        {
+          "name": "user_volume_accumulator",
+          "writable": true
+        },
+        {
+          "name": "fee_config"
+        },
+        {
+          "name": "fee_program",
+          "address": "pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ"
+        },
+        {
+          "name": "pool_v2",
+          "docs": [
+            "first buyback remaining account for coin-creator pools; validated by the",
+            "PumpSwap program."
+          ]
+        },
+        {
+          "name": "buyback_fee_recipient"
+        },
+        {
+          "name": "buyback_fee_recipient_token_account",
+          "writable": true
+        },
+        {
+          "name": "swap_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "base_amount_out",
+          "type": "u64"
+        },
+        {
+          "name": "max_quote_amount_in",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "initialize",
+      "docs": [
+        "One-time setup. Creates the treasury config plus the program-owned USDC",
+        "and $CASHBACK vaults (associated token accounts whose authority is the",
+        "treasury PDA). `swap_program` pins the only AMM the buyback may CPI into",
+        "(the pump.fun / PumpSwap program on mainnet)."
+      ],
+      "discriminator": [
+        175,
+        175,
+        109,
+        31,
+        13,
+        152,
+        155,
+        237
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "cashback_mint"
+        },
+        {
+          "name": "usdc_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "treasury"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "usdc_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "cashback_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "treasury"
+              },
+              {
+                "kind": "account",
+                "path": "cashback_token_program"
+              },
+              {
+                "kind": "account",
+                "path": "cashback_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "cashback_token_program"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "buyback_bps",
+          "type": "u16"
+        },
+        {
+          "name": "swap_program",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "update_config",
+      "docs": [
+        "Authority-only config updates. Any `None` field is left unchanged."
+      ],
+      "discriminator": [
+        29,
+        158,
+        252,
+        191,
+        10,
+        83,
+        219,
+        99
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "treasury"
+          ]
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "new_authority",
+          "type": {
+            "option": "pubkey"
+          }
+        },
+        {
+          "name": "new_buyback_bps",
+          "type": {
+            "option": "u16"
+          }
+        },
+        {
+          "name": "new_swap_program",
+          "type": {
+            "option": "pubkey"
+          }
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "BuybackRecord",
+      "discriminator": [
+        215,
+        169,
+        157,
+        243,
+        242,
+        109,
+        57,
+        107
+      ]
+    },
+    {
+      "name": "OracleConfig",
+      "discriminator": [
+        133,
+        196,
+        152,
+        50,
+        27,
+        21,
+        145,
+        254
+      ]
+    },
+    {
+      "name": "Treasury",
+      "discriminator": [
+        238,
+        239,
+        123,
+        238,
+        89,
+        1,
+        168,
+        253
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "BuybackCranked",
+      "discriminator": [
+        158,
+        76,
+        16,
+        154,
+        90,
+        86,
+        86,
+        103
+      ]
+    },
+    {
+      "name": "CashbackBurned",
+      "discriminator": [
+        79,
+        241,
+        11,
+        140,
+        51,
+        247,
+        74,
+        197
+      ]
+    },
+    {
+      "name": "ConfigUpdated",
+      "discriminator": [
+        40,
+        241,
+        230,
+        122,
+        11,
+        19,
+        198,
+        194
+      ]
+    },
+    {
+      "name": "OracleConfigured",
+      "discriminator": [
+        111,
+        102,
+        175,
+        86,
+        180,
+        219,
+        55,
+        79
+      ]
+    },
+    {
+      "name": "TreasuryInitialized",
+      "discriminator": [
+        199,
+        73,
+        174,
+        205,
+        59,
+        145,
+        55,
+        179
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "Unauthorized",
+      "msg": "Only the treasury authority may perform this action"
+    },
+    {
+      "code": 6001,
+      "name": "InvalidBps",
+      "msg": "buyback_bps must be between 0 and 10000"
+    },
+    {
+      "code": 6002,
+      "name": "ZeroAmount",
+      "msg": "Amount must be greater than zero"
+    },
+    {
+      "code": 6003,
+      "name": "BudgetExceeded",
+      "msg": "Requested buyback exceeds the accrued, unspent budget"
+    },
+    {
+      "code": 6004,
+      "name": "InsufficientVaultBalance",
+      "msg": "USDC vault balance is lower than the requested buyback amount"
+    },
+    {
+      "code": 6005,
+      "name": "UnauthorizedSwapProgram",
+      "msg": "CPI target does not match the configured swap program"
+    },
+    {
+      "code": 6006,
+      "name": "WrongVault",
+      "msg": "A passed vault does not match the treasury configuration"
+    },
+    {
+      "code": 6007,
+      "name": "SlippageExceeded",
+      "msg": "Swap returned less $CASHBACK than the slippage minimum"
+    },
+    {
+      "code": 6008,
+      "name": "SpentTooMuch",
+      "msg": "Swap spent more USDC than authorized"
+    },
+    {
+      "code": 6009,
+      "name": "VaultBalanceIncreased",
+      "msg": "USDC vault balance increased during a buyback"
+    },
+    {
+      "code": 6010,
+      "name": "NothingReceived",
+      "msg": "Swap delivered no $CASHBACK to the vault"
+    },
+    {
+      "code": 6011,
+      "name": "MathOverflow",
+      "msg": "Arithmetic overflow"
+    },
+    {
+      "code": 6012,
+      "name": "OracleNotConfigured",
+      "msg": "Oracle config is missing or has no feed id pinned"
+    },
+    {
+      "code": 6013,
+      "name": "InvalidOracleQueue",
+      "msg": "Queue account does not match the pinned Switchboard queue"
+    },
+    {
+      "code": 6014,
+      "name": "InvalidOracleQuote",
+      "msg": "Switchboard quote failed verification (signature, queue, or staleness)"
+    },
+    {
+      "code": 6015,
+      "name": "OracleFeedMismatch",
+      "msg": "Quote does not contain the pinned revenue feed"
+    },
+    {
+      "code": 6016,
+      "name": "InvalidOracleValue",
+      "msg": "Attested value is not a non-negative integer cent count"
+    },
+    {
+      "code": 6017,
+      "name": "CrankCooldownActive",
+      "msg": "Crank cooldown has not elapsed"
+    },
+    {
+      "code": 6018,
+      "name": "TrancheExceeded",
+      "msg": "Requested spend exceeds the per-crank tranche cap"
+    },
+    {
+      "code": 6019,
+      "name": "PriceFloorNotMet",
+      "msg": "base_amount_out is below the reserve-implied price floor"
+    },
+    {
+      "code": 6020,
+      "name": "InvalidPool",
+      "msg": "Pool does not match the pinned canonical pool"
+    },
+    {
+      "code": 6021,
+      "name": "InvalidFeeProgram",
+      "msg": "Fee program does not match the PumpSwap fee program"
+    },
+    {
+      "code": 6022,
+      "name": "UnsupportedPumpSwapPool",
+      "msg": "Pinned PumpSwap pool requires unsupported optional remaining accounts"
+    }
+  ],
+  "types": [
+    {
+      "name": "BuybackCranked",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "index",
+            "type": "u64"
+          },
+          {
+            "name": "usdc_in",
+            "type": "u64"
+          },
+          {
+            "name": "cashback_out",
+            "type": "u64"
+          },
+          {
+            "name": "cashback_burned",
+            "type": "u64"
+          },
+          {
+            "name": "attested_total_cents",
+            "type": "u64"
+          },
+          {
+            "name": "cranked_by",
+            "type": "pubkey"
+          },
+          {
+            "name": "executed_slot",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BuybackRecord",
+      "docs": [
+        "One executed buyback swap, written by the permissionless oracle crank. The",
+        "transparency page joins these against the campaign list (FIFO by campaign",
+        "completion time) for per-campaign attribution."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "index",
+            "type": "u64"
+          },
+          {
+            "name": "usdc_in",
+            "type": "u64"
+          },
+          {
+            "name": "cashback_out",
+            "type": "u64"
+          },
+          {
+            "name": "cashback_burned",
+            "type": "u64"
+          },
+          {
+            "name": "attested_total_cents",
+            "docs": [
+              "Switchboard-attested cumulative completed-campaign revenue (USD cents)",
+              "that authorized this crank."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "cranked_by",
+            "docs": [
+              "Who submitted the transaction (any funded keypair)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "executed_at",
+            "type": "i64"
+          },
+          {
+            "name": "executed_slot",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CashbackBurned",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "total_burned",
+            "type": "u128"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ConfigUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "buyback_bps",
+            "type": "u16"
+          },
+          {
+            "name": "swap_program",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OracleConfig",
+      "docs": [
+        "Everything the permissionless crank trusts, pinned by the authority once."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "switchboard_queue",
+            "docs": [
+              "Switchboard queue (oracle subnet) quotes must be signed by."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "revenue_feed_id",
+            "docs": [
+              "Feed id (hash of the stored job definition: the /v1/oracle/revenue URL +",
+              "`$.total_completed_settled_cents` JSON path)."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "pool",
+            "docs": [
+              "Canonical PumpSwap $CASHBACK/USDC pool the price floor reads reserves from."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "max_quote_age_slots",
+            "docs": [
+              "Reject quotes older than this many slots."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "max_slippage_bps",
+            "docs": [
+              "Price floor tolerance vs. the reserve-implied output, in bps."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "max_tranche_base_units",
+            "docs": [
+              "Per-crank USDC spend ceiling, in base units."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "crank_cooldown_slots",
+            "docs": [
+              "Minimum slots between cranks."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "last_crank_slot",
+            "docs": [
+              "Slot of the last successful crank (0 = never cranked)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "last_attested_total_cents",
+            "docs": [
+              "Last attested cumulative revenue figure, for dashboards/debugging."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OracleConfigured",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "switchboard_queue",
+            "type": "pubkey"
+          },
+          {
+            "name": "revenue_feed_id",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "max_quote_age_slots",
+            "type": "u64"
+          },
+          {
+            "name": "max_slippage_bps",
+            "type": "u16"
+          },
+          {
+            "name": "max_tranche_base_units",
+            "type": "u64"
+          },
+          {
+            "name": "crank_cooldown_slots",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Treasury",
+      "docs": [
+        "Global program config + cumulative, publicly readable counters."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "cashback_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "cashback_vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "swap_program",
+            "docs": [
+              "Pinned AMM program the buyback is allowed to CPI into (pump.fun/PumpSwap)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "buyback_bps",
+            "docs": [
+              "Share of attested revenue routed to buy-and-burn, in bps (500 = 5%)."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "buyback_count",
+            "type": "u64"
+          },
+          {
+            "name": "total_spent_base_units",
+            "docs": [
+              "Cumulative USDC actually swapped, in base units. The crank's lifetime",
+              "invariant: this may never exceed `attested_cents * buyback_bps`."
+            ],
+            "type": "u128"
+          },
+          {
+            "name": "total_cashback_bought",
+            "docs": [
+              "Cumulative $CASHBACK bought back, in token base units."
+            ],
+            "type": "u128"
+          },
+          {
+            "name": "total_cashback_burned",
+            "docs": [
+              "Cumulative $CASHBACK burned (buy-and-burn + manual burns), in base units."
+            ],
+            "type": "u128"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TreasuryInitialized",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "cashback_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "swap_program",
+            "type": "pubkey"
+          },
+          {
+            "name": "buyback_bps",
+            "type": "u16"
+          }
+        ]
+      }
+    }
+  ]
+}

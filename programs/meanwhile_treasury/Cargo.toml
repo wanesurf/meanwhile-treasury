@@ -1,0 +1,22 @@
+[package]
+name = "meanwhile_treasury"
+version = "0.1.0"
+description = "Meanwhile proof-of-attention + $CASHBACK buyback treasury"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "meanwhile_treasury"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+
+[dependencies]
+anchor-lang = { version = "=0.31.0", features = ["init-if-needed"] }
+anchor-spl = "=0.31.0"
+switchboard-on-demand = { version = "0.13", features = ["anchor"] }
